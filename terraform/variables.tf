@@ -11,7 +11,7 @@ variable "github_repo" {
   }
 }
 variable "admin_cidrs" {
-  description = "Addresses allowed to use SSH, Grafana, Jenkins and SonarQube, e.g. [\"203.0.113.7/32\"]"
+  description = "Addresses allowed to use SSH, Grafana, Prometheus, Jenkins and SonarQube, e.g. [\"203.0.113.7/32\"]"
   type        = list(string)
   validation {
     condition     = !contains(var.admin_cidrs, "0.0.0.0/0")

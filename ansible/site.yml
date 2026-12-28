@@ -68,6 +68,7 @@
         content: |
           GRAFANA_PASSWORD={{ grafana_password }}
           GRAFANA_BIND=0.0.0.0
+          PROMETHEUS_BIND=0.0.0.0
         mode: "0600"
       no_log: true
     - name: Start Prometheus and Grafana
