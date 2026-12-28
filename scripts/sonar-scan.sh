@@ -4,6 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p reports
+# Run the unit tests with coverage, so SonarQube can check that new code is tested.
+docker run --rm -v "$PWD:/repo" node:24 bash -euc '
+  cp -r /repo/app/backend /work && cd /work && npm ci --silent
+  node --test --experimental-test-coverage --test-coverage-include="src/**" \
+    --test-reporter=dot --test-reporter-destination=stdout \
+    --test-reporter=lcov --test-reporter-destination=lcov.info
+  sed "s#^SF:#SF:app/backend/#" lcov.info > /repo/reports/lcov.info'
 docker run --rm --network host -u "$(id -u):$(id -g)" -e SONAR_HOST_URL -e SONAR_TOKEN \
   -e SONAR_USER_HOME=/tmp/sonar -e SCANNER_WORKDIR_PATH=/tmp/sonar-work -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:12.5 \
   -Dsonar.qualitygate.wait=true
