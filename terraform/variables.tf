@@ -41,3 +41,8 @@ variable "ecs_image_tag" {
   type        = string
   default     = ""
 }
+variable "create_github_oidc" {
+  description = "Set to false if the AWS account already has a GitHub OIDC provider"
+  type        = bool
+  default     = true
+}

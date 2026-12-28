@@ -19,9 +19,23 @@ resource "aws_iam_instance_profile" "app" {
 }
 
 # GitHub Actions logs in with a short-lived token, so no AWS key is stored in GitHub.
+# An account can hold only one GitHub provider, so an existing one is reused as it is.
 resource "aws_iam_openid_connect_provider" "github" {
+  count          = var.create_github_oidc ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
+}
+
+data "aws_iam_openid_connect_provider" "github" {
+  count = var.create_github_oidc ? 0 : 1
+  url   = "https://token.actions.githubusercontent.com"
+}
+
+locals {
+  github_oidc_arn = one(concat(
+    aws_iam_openid_connect_provider.github[*].arn,
+    data.aws_iam_openid_connect_provider.github[*].arn,
+  ))
 }
 
 resource "aws_iam_role" "github" {
@@ -31,7 +45,7 @@ resource "aws_iam_role" "github" {
     Statement = [{
       Effect    = "Allow"
       Action    = "sts:AssumeRoleWithWebIdentity"
-      Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
+      Principal = { Federated = local.github_oidc_arn }
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
         "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:ref:refs/heads/main"

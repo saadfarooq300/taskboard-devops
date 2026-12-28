@@ -1,4 +1,6 @@
 FROM node:24-alpine
+# Install security updates that are newer than the base image.
+RUN apk upgrade --no-cache
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./

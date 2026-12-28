@@ -28,7 +28,7 @@ resource "aws_ssm_parameter" "ecs" {
 resource "aws_cloudwatch_log_group" "ecs" {
   for_each          = local.ecs
   name              = "/ecs/taskboard"
-  retention_in_days = 7
+  retention_in_days = 14
 }
 
 resource "aws_iam_role" "ecs" {

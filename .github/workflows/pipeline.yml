@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# "bash" also turns on pipefail, so a failed script cannot hide behind "| tee".
+defaults:
+  run: { shell: bash }
+
 env:
   IMAGE_TAG: ${{ github.sha }}
   REGISTRY: ${{ vars.REGISTRY || 'local' }}
@@ -72,11 +76,23 @@ jobs:
       - name: Start the app
         run: docker compose up -d --no-build --wait
       - name: Playwright tests
-        run: npm ci && npx playwright install --with-deps chromium && npm test
+        run: |
+          npm ci && npx playwright install --with-deps chromium
+          mkdir -p ../../reports
+          npm test | tee ../../reports/playwright.txt
         working-directory: tests/playwright
       - name: Selenium and Pylenium tests
-        run: pip install -r requirements.txt && pytest -v --junitxml=../../reports/python-tests.xml
+        run: |
+          pip install -q -r requirements.txt
+          pytest -v --color=no | tee ../../reports/python-tests.txt
         working-directory: tests/python
+      - name: Show results on the run page
+        if: always()
+        run: |
+          for file in reports/trivy-*.txt reports/playwright.txt reports/python-tests.txt; do
+            [[ -f $file ]] || continue
+            { echo "### $(basename "$file" .txt)"; echo '```'; tail -n 40 "$file"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Show containers and logs
         if: always()
         run: docker compose ps && docker compose logs --tail 50
@@ -119,6 +135,7 @@ jobs:
           mkdir -p reports
           bash scripts/k8s-demo.sh | tee reports/kubernetes.txt
           curl -fsS --retry 5 "http://$(minikube ip):30080/" | grep TaskBoard
+          { echo '### Kubernetes'; echo '```'; grep -vE 'Waiting|created$' reports/kubernetes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Show pod details on failure
         if: failure()
         run: kubectl -n taskboard describe pods && kubectl -n taskboard logs -l app=backend --tail 50
