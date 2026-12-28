@@ -65,18 +65,18 @@ async function run(action) {
 $('auth').onsubmit = (event) => {
   event.preventDefault();
   const action = event.submitter?.value ?? 'login';
-  run(async () => {
+  void run(async () => {
     setSession(await api('POST', `/${action}`, { username: $('username').value, password: $('password').value }));
     $('auth').reset();
   });
 };
 $('add').onsubmit = (event) => {
   event.preventDefault();
-  run(async () => {
+  void run(async () => {
     await api('POST', '/tasks', { title: $('title').value });
     $('add').reset();
   });
 };
 $('logout').onclick = () => run(async () => setSession(null));
 
-run(async () => {});
+void run(async () => {});

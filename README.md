@@ -110,6 +110,7 @@ The Grafana password is in `ansible/credentials/grafana_password`.
 Extra options in `terraform.tfvars`:
 
 - `enable_ecs = true` and `ecs_image_tag = "<commit>"` also run the app on ECS Fargate.
+- `create_github_oidc = false` if the AWS account already has a GitHub OIDC provider.
 - `enable_ci_server = true` adds a Jenkins and SonarQube server. Run the playbook again, then create a pipeline job that uses the `Jenkinsfile`, with a `sonar-token` credential.
 
 **Delete everything when finished:** `terraform destroy`.
@@ -119,6 +120,7 @@ Extra options in `terraform.tfvars`:
 It runs on every pull request and on pushes to `main` and `dev`. Any failed step stops it.
 
 1. SonarQube scans the code. A critical bug or vulnerability fails the build.
+   One rule is switched off for one file: the servers have public addresses on purpose (see `sonar-project.properties`).
 2. Terraform and Ansible files are checked.
 3. Unit tests run, images are built, and Trivy scans them. A critical issue with a fix fails the build.
 4. Playwright, Selenium and Pylenium test the running app.
