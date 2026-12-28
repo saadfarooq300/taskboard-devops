@@ -14,4 +14,13 @@ jq -r '.component.measures[] | "\(.metric): \(.value)"' reports/sonar-measures.j
 jq -r '.issues[] | "\(.severity) \(.type) \(.component | sub("^taskboard:"; "")):\(.line // "-") \(.message) [\(.rule)]"' reports/sonar-issues.json
 critical=$(jq '[.issues[] | select((.severity == "BLOCKER" or .severity == "CRITICAL") and (.type == "BUG" or .type == "VULNERABILITY"))] | length' reports/sonar-issues.json)
 echo "Critical bugs and vulnerabilities: $critical"
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  {
+    echo '### SonarQube'
+    echo '| Measure | Value |'
+    echo '|---|---|'
+    jq -r '.component.measures[] | "| \(.metric) | \(.value) |"' reports/sonar-measures.json
+    echo "| critical bugs and vulnerabilities | $critical |"
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
 [[ $critical == 0 ]]

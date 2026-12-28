@@ -10,6 +10,8 @@ failed=0
 for name in backend frontend; do
   image="${REGISTRY:-local}/taskboard-$name:${IMAGE_TAG:-dev}"
   trivy --table-mode detailed --severity HIGH,CRITICAL "$image" | tee "reports/trivy-$name.txt"
+  # Trivy prints nothing for a clean image.
+  [[ -s reports/trivy-$name.txt ]] || echo "taskboard-$name: no high or critical vulnerabilities" | tee "reports/trivy-$name.txt"
   trivy --severity CRITICAL --ignore-unfixed --exit-code 1 "$image" > /dev/null || { echo "Critical issue in $image"; failed=1; }
 done
 exit $failed
