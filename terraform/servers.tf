@@ -45,7 +45,7 @@ resource "local_file" "inventory" {
   filename        = "${path.module}/../ansible/inventory.ini"
   file_permission = "0600"
   content = templatefile("${path.module}/inventory.tftpl", {
-    servers  = aws_instance.server
+    servers  = { for name, server in aws_instance.server : name => { public_ip = server.public_ip, private_ip = server.private_ip } }
     registry = local.registry
   })
 }
