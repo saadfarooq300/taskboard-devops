@@ -62,6 +62,45 @@ test('create, list, complete and delete a task', async () => {
   assert.equal((await call('DELETE', '/api/tasks/abc', { token })).status, 404);
 });
 
+test('priority and due date can be set, changed and cleared', async () => {
+  const token = await register('erin');
+  const plain = await call('POST', '/api/tasks', { token, body: { title: 'Plain' } });
+  assert.equal(plain.body.priority, 'medium');
+  assert.equal(plain.body.due_date, null);
+
+  const body = { title: 'Report', priority: 'high', due_date: '2027-01-31' };
+  const { body: task } = await call('POST', '/api/tasks', { token, body });
+  assert.deepEqual(task, { id: task.id, done: false, ...body });
+
+  const path = `/api/tasks/${task.id}`;
+  const renamed = await call('PATCH', path, { token, body: { title: ' Final report ', priority: 'low' } });
+  assert.deepEqual(renamed.body, { ...task, title: 'Final report', priority: 'low' });
+  assert.equal((await call('PATCH', path, { token, body: { due_date: null } })).body.due_date, null);
+});
+
+test('wrong task values are refused', async () => {
+  const token = await register('frank');
+  const { body: task } = await call('POST', '/api/tasks', { token, body: { title: 'Check' } });
+  const wrong = [{ title: ' ' }, { title: null }, { done: 'yes' }, { priority: 'urgent' }, { due_date: '2027-02-30' }, { due_date: 'soon' }];
+  for (const body of [...wrong, {}]) {
+    assert.equal((await call('PATCH', `/api/tasks/${task.id}`, { token, body })).status, 400, JSON.stringify(body));
+  }
+  for (const body of wrong.filter((value) => !('done' in value))) {
+    assert.equal((await call('POST', '/api/tasks', { token, body: { title: 'New', ...body } })).status, 400);
+  }
+});
+
+test('an older database gets the new columns and keeps its tasks', async () => {
+  const old = new PGlite();
+  for (const statement of SCHEMA.slice(0, 2)) await old.query(statement);
+  await old.query("INSERT INTO users (username, password_hash) VALUES ('old', 'x')");
+  await old.query("INSERT INTO tasks (user_id, title) VALUES (1, 'Kept')");
+  for (const statement of [...SCHEMA, ...SCHEMA]) await old.query(statement);
+  const { rows } = await old.query('SELECT title, priority, due_date FROM tasks');
+  assert.deepEqual(rows, [{ title: 'Kept', priority: 'medium', due_date: null }]);
+  await old.close();
+});
+
 test("a user cannot see or change another user's task", async () => {
   const owner = await register('carol');
   const other = await register('dave');
