@@ -1,4 +1,8 @@
 FROM nginxinc/nginx-unprivileged:stable-alpine
+# Install security updates that are newer than the base image.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 BACKEND_HOST=backend:3000
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY index.html style.css app.js /usr/share/nginx/html/

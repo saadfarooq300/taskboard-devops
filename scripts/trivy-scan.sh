@@ -9,7 +9,7 @@ trivy() {
 failed=0
 for name in backend frontend; do
   image="${REGISTRY:-local}/taskboard-$name:${IMAGE_TAG:-dev}"
-  trivy --severity HIGH,CRITICAL "$image" | tee "reports/trivy-$name.txt"
+  trivy --table-mode detailed --severity HIGH,CRITICAL "$image" | tee "reports/trivy-$name.txt"
   trivy --severity CRITICAL --ignore-unfixed --exit-code 1 "$image" > /dev/null || { echo "Critical issue in $image"; failed=1; }
 done
 exit $failed
