@@ -20,9 +20,16 @@ credentials:
               id: sonar-token
               secret: ${SONAR_TOKEN}
 jobs:
-  # "queue" starts a build each time Jenkins starts. The first one also turns on the polling.
+  # The firewall blocks GitHub webhooks, so Jenkins asks GitHub for changes. This also starts the first build.
   - script: |
       pipelineJob('taskboard') {
+        properties {
+          pipelineTriggers {
+            triggers {
+              pollSCM { scmpoll_spec('H/5 * * * *') }
+            }
+          }
+        }
         definition {
           cpsScm {
             scm {
@@ -35,4 +42,3 @@ jobs:
           }
         }
       }
-      queue('taskboard')

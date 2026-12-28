@@ -3,7 +3,6 @@
 pipeline {
   agent any
   options { disableConcurrentBuilds(); timeout(time: 40, unit: 'MINUTES') }
-  triggers { pollSCM('H/5 * * * *') } // the firewall blocks GitHub, so Jenkins asks for changes
   environment {
     IMAGE_TAG      = "${env.GIT_COMMIT}"
     REGISTRY       = 'local'
