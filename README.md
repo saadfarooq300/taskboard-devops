@@ -1,6 +1,6 @@
 # TaskBoard: DevOps semester project
 
-TaskBoard is a small 3-tier to-do app. Users can register, log in, and add, complete or delete tasks.
+TaskBoard is a small 3-tier to-do app. Users can register, log in, and add, edit, complete or delete tasks. Tasks have a priority and a due date, and can be searched, filtered and sorted.
 This repository holds the app and the full DevOps setup around it.
 
 | Tier | Technology | Folder |

@@ -3,38 +3,133 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TaskBoard</title>
+  <meta name="description" content="TaskBoard keeps your tasks, priorities and due dates in one place.">
+  <title>TaskBoard: plan your work</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1>TaskBoard</h1>
-    <p id="message" role="alert"></p>
+  <p id="message" role="alert"></p>
 
-    <form id="auth">
-      <label for="username">Username</label>
-      <input id="username" autocomplete="username" minlength="3" maxlength="50" required>
-      <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="72" required>
-      <div class="row">
+  <div id="welcome" class="welcome">
+    <section class="pitch">
+      <p class="brand"><img src="favicon.svg" alt="" width="32" height="32"> TaskBoard</p>
+      <div>
+        <h1>Know what to do next.</h1>
+        <p class="lead">Put your tasks in one place, mark what matters most, and see what is due before it is late.</p>
+        <dl class="features">
+          <div><dt>Priorities</dt><dd>Mark work as high, medium or low.</dd></div>
+          <div><dt>Due dates</dt><dd>Late tasks stand out in red.</dd></div>
+          <div><dt>Private</dt><dd>Only you can see your tasks.</dd></div>
+        </dl>
+      </div>
+      <p class="small">DevOps semester project</p>
+    </section>
+
+    <main class="signin">
+      <form id="auth">
+        <h2>Welcome</h2>
+        <p class="muted">Log in, or choose a username and password to create an account.</p>
+        <label for="username">Username</label>
+        <input id="username" autocomplete="username" minlength="3" maxlength="50" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="72" aria-describedby="password-hint" required>
+        <p id="password-hint" class="muted small">At least 8 characters</p>
         <button id="login" value="login">Log in</button>
         <button id="register" value="register" class="secondary">Create account</button>
+      </form>
+    </main>
+  </div>
+
+  <div id="board" hidden>
+    <header class="topbar">
+      <p class="brand"><img src="favicon.svg" alt="" width="28" height="28"> TaskBoard</p>
+      <p class="user"><span id="avatar" class="avatar" aria-hidden="true"></span><strong id="who"></strong></p>
+      <button id="logout" class="secondary">Log out</button>
+    </header>
+
+    <main class="workspace">
+      <div class="heading">
+        <h1>My tasks</h1>
+        <p id="today" class="muted"></p>
+      </div>
+
+      <section class="summary" aria-label="Summary">
+        <p><strong id="count-open">0</strong> Open</p>
+        <p><strong id="count-today">0</strong> Due today</p>
+        <p id="late"><strong id="count-late">0</strong> Overdue</p>
+        <div class="progress">
+          <label for="progress"><strong id="count-done">0 of 0</strong> completed</label>
+          <progress id="progress" value="0" max="1"></progress>
+        </div>
+      </section>
+
+      <form id="add" class="add">
+        <div class="grow">
+          <label for="title">New task</label>
+          <input id="title" placeholder="What needs to be done?" maxlength="200" autocomplete="off" required>
+        </div>
+        <div>
+          <label for="priority">Priority</label>
+          <select id="priority">
+            <option value="high">High</option>
+            <option value="medium" selected>Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+        <div>
+          <label for="due">Due date</label>
+          <input id="due" type="date" min="2000-01-01" max="2999-12-31">
+        </div>
+        <button id="add-task">Add task</button>
+      </form>
+
+      <section class="list" aria-label="Task list">
+        <div class="toolbar">
+          <fieldset id="filters" class="filters">
+            <legend class="hidden-text">Show</legend>
+            <button type="button" value="all" aria-pressed="true">All</button>
+            <button type="button" value="open" aria-pressed="false">Open</button>
+            <button type="button" value="done" aria-pressed="false">Completed</button>
+          </fieldset>
+          <input id="search" type="search" aria-label="Search tasks" placeholder="Search tasks">
+          <select id="sort" aria-label="Sort tasks">
+            <option value="due">Due date first</option>
+            <option value="priority">High priority first</option>
+            <option value="newest">Newest first</option>
+          </select>
+        </div>
+        <ul id="tasks"></ul>
+        <p id="empty" class="empty"></p>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="editor" aria-labelledby="editor-heading">
+    <form id="edit">
+      <h2 id="editor-heading">Edit task</h2>
+      <label for="edit-title">Title</label>
+      <input id="edit-title" maxlength="200" autocomplete="off" required>
+      <div class="pair">
+        <div>
+          <label for="edit-priority">Priority level</label>
+          <select id="edit-priority">
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+        <div>
+          <label for="edit-due">Due on</label>
+          <input id="edit-due" type="date" min="2000-01-01" max="2999-12-31">
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" id="cancel" class="secondary">Cancel</button>
+        <button>Save changes</button>
       </div>
     </form>
-
-    <section id="board" hidden>
-      <div class="row">
-        <p>Signed in as <strong id="who"></strong></p>
-        <button id="logout" class="secondary">Log out</button>
-      </div>
-      <form id="add" class="row">
-        <input id="title" aria-label="New task" placeholder="What needs to be done?" maxlength="200" required>
-        <button id="add-task">Add</button>
-      </form>
-      <ul id="tasks"></ul>
-      <p id="empty">No tasks yet. Add your first one above.</p>
-    </section>
-  </main>
+  </dialog>
 </body>
 </html>

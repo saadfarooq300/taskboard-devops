@@ -16,7 +16,36 @@ export const SCHEMA = [
     done BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  // Added later, so databases that already hold tasks get the new columns too.
+  `ALTER TABLE tasks
+    ADD COLUMN IF NOT EXISTS priority VARCHAR(6) NOT NULL DEFAULT 'medium',
+    ADD COLUMN IF NOT EXISTS due_date DATE`,
 ];
+
+const TASK_FIELDS = "id, title, done, priority, to_char(due_date, 'YYYY-MM-DD') AS due_date";
+
+const isDate = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) && !value.startsWith('0000');
+};
+
+const TASK_RULES = {
+  title: {
+    valid: (value) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 200,
+    error: 'Title needs 1-200 characters',
+  },
+  done: { valid: (value) => typeof value === 'boolean', error: 'done must be true or false' },
+  priority: {
+    valid: (value) => ['low', 'medium', 'high'].includes(value),
+    error: 'Priority must be low, medium or high',
+  },
+  due_date: { valid: (value) => value === null || isDate(value), error: 'Due date must be a real date' },
+};
+
+// Returns the first problem with the fields that were sent, or undefined.
+const taskError = (input) =>
+  Object.entries(TASK_RULES).find(([field, rule]) => input[field] !== undefined && !rule.valid(input[field]))?.[1].error;
 
 // db only needs a query(sql, params) method that returns { rows }.
 export function createApp(db, { jwtSecret }) {
@@ -103,25 +132,48 @@ export function createApp(db, { jwtSecret }) {
   });
 
   app.get('/api/tasks', requireLogin, async (req, res) => {
-    const { rows } = await db.query('SELECT id, title, done FROM tasks WHERE user_id = $1 ORDER BY id', [req.userId]);
+    const { rows } = await db.query(`SELECT ${TASK_FIELDS} FROM tasks WHERE user_id = $1 ORDER BY id`, [
+      req.userId,
+    ]);
     res.json(rows);
   });
 
   app.post('/api/tasks', requireLogin, async (req, res) => {
-    const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
-    if (!title || title.length > 200) return res.status(400).json({ error: 'Title needs 1-200 characters' });
+    const { title = '', priority = 'medium', due_date = null } = req.body ?? {};
+    const error = taskError({ title, priority, due_date });
+    if (error) return res.status(400).json({ error });
     const { rows } = await db.query(
-      'INSERT INTO tasks (user_id, title) VALUES ($1, $2) RETURNING id, title, done',
-      [req.userId, title],
+      `INSERT INTO tasks (user_id, title, priority, due_date) VALUES ($1, $2, $3, $4) RETURNING ${TASK_FIELDS}`,
+      [req.userId, title.trim(), priority, due_date],
     );
     res.status(201).json(rows[0]);
   });
 
   app.patch('/api/tasks/:id', requireLogin, requireId, async (req, res) => {
-    if (typeof req.body?.done !== 'boolean') return res.status(400).json({ error: 'done must be true or false' });
+    const { title, done, priority, due_date } = req.body ?? {};
+    const changes = { title, done, priority, due_date };
+    if (Object.values(changes).every((value) => value === undefined)) {
+      return res.status(400).json({ error: 'Nothing to change' });
+    }
+    const error = taskError(changes);
+    if (error) return res.status(400).json({ error });
+    // Fields that were not sent keep their value. A null due date clears it.
     const { rows } = await db.query(
-      'UPDATE tasks SET done = $1 WHERE id = $2 AND user_id = $3 RETURNING id, title, done',
-      [req.body.done, req.params.id, req.userId],
+      `UPDATE tasks SET
+        title = COALESCE($1::text, title),
+        done = COALESCE($2::boolean, done),
+        priority = COALESCE($3::text, priority),
+        due_date = CASE WHEN $4::boolean THEN $5::date ELSE due_date END
+      WHERE id = $6 AND user_id = $7 RETURNING ${TASK_FIELDS}`,
+      [
+        title?.trim() ?? null,
+        done ?? null,
+        priority ?? null,
+        due_date !== undefined,
+        due_date ?? null,
+        req.params.id,
+        req.userId,
+      ],
     );
     if (!rows.length) return res.status(404).json({ error: 'Task not found' });
     res.json(rows[0]);
