@@ -80,6 +80,11 @@
 - name: Jenkins and SonarQube server
   hosts: ci
   become: true
+  vars:
+    jenkins_password: "{{ lookup('ansible.builtin.password', 'credentials/jenkins_password', length=20, chars=['ascii_letters', 'digits']) }}"
+    # SonarQube wants upper case, lower case, a digit and a special character.
+    sonar_password: "{{ lookup('ansible.builtin.password', 'credentials/sonar_password', length=20, chars=['ascii_letters', 'digits']) }}-aA1"
+    sonar_url: http://localhost:9000/api
   tasks:
     - name: Raise the memory map limit that SonarQube needs
       ansible.builtin.copy: { dest: /etc/sysctl.d/99-sonarqube.conf, content: "vm.max_map_count=262144\n", mode: "0644" }
@@ -88,6 +93,59 @@
       changed_when: false
     - name: Copy the Jenkins files
       ansible.builtin.copy: { src: ../ci/jenkins/, dest: /opt/jenkins/, mode: "0644", directory_mode: "0755" }
+    - name: Check for saved Jenkins settings
+      ansible.builtin.stat: { path: /opt/jenkins/jenkins.env }
+      register: jenkins_env
+    - name: Prepare SonarQube and the Jenkins settings
+      when: not jenkins_env.stat.exists
+      block:
+        - name: Let the first start work without the settings file
+          ansible.builtin.copy: { dest: /opt/jenkins/jenkins.env, content: "", mode: "0600" }
+        - name: Start SonarQube
+          ansible.builtin.command: docker compose up -d sonarqube
+          args: { chdir: /opt/jenkins }
+          changed_when: true
+        - name: Wait for SonarQube
+          ansible.builtin.uri: { url: "{{ sonar_url }}/system/status", return_content: true }
+          register: status
+          until: status.json is defined and status.json.status == 'UP'
+          retries: 60
+          delay: 5
+        - name: Replace the default SonarQube password
+          ansible.builtin.uri:
+            url: "{{ sonar_url }}/users/change_password"
+            method: POST
+            url_username: admin
+            url_password: admin
+            force_basic_auth: true
+            body_format: form-urlencoded
+            body: { login: admin, previousPassword: admin, password: "{{ sonar_password }}" }
+            status_code: 204
+          no_log: true
+        - name: Make a SonarQube token for Jenkins
+          ansible.builtin.uri:
+            url: "{{ sonar_url }}/user_tokens/generate"
+            method: POST
+            url_username: admin
+            url_password: "{{ sonar_password }}"
+            force_basic_auth: true
+            body_format: form-urlencoded
+            body: { name: jenkins }
+          register: token
+          no_log: true
+        - name: Write the Jenkins settings
+          ansible.builtin.copy:
+            dest: /opt/jenkins/jenkins.env
+            content: |
+              JENKINS_PASSWORD={{ jenkins_password }}
+              SONAR_TOKEN={{ token.json.token }}
+            mode: "0600"
+          no_log: true
+      rescue:
+        - name: Remove the unfinished settings
+          ansible.builtin.file: { path: /opt/jenkins/jenkins.env, state: absent }
+        - name: Stop here
+          ansible.builtin.fail: { msg: "SonarQube setup failed. Run 'docker compose down -v' in /opt/jenkins, then run the playbook again." }
     - name: Start Jenkins and SonarQube
       ansible.builtin.command: docker compose up -d --build
       args: { chdir: /opt/jenkins }

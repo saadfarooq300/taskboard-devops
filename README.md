@@ -111,7 +111,7 @@ Extra options in `terraform.tfvars`:
 
 - `enable_ecs = true` and `ecs_image_tag = "<commit>"` also run the app on ECS Fargate.
 - `create_github_oidc = false` if the AWS account already has a GitHub OIDC provider.
-- `enable_ci_server = true` adds a Jenkins and SonarQube server. Run the playbook again, then create a pipeline job that uses the `Jenkinsfile`, with a `sonar-token` credential.
+- `enable_ci_server = true` adds a Jenkins and SonarQube server. Run the playbook again. It creates the `taskboard` job and starts the first build. Open the address from `terraform output jenkins_url` (user `admin`, password in `ansible/credentials/jenkins_password`).
 
 **Delete everything when finished:** `terraform destroy`.
 
