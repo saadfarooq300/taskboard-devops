@@ -16,6 +16,8 @@ def driver():
     options = webdriver.ChromeOptions()
     options.add_argument("--headless=new")
     options.add_argument("--no-sandbox")
+    # The site uses HTTP only, so stop Chrome from trying HTTPS first.
+    options.add_argument("--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable")
     browser = webdriver.Chrome(options=options)
     yield browser
     browser.quit()

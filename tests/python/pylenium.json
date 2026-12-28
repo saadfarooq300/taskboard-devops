@@ -1,4 +1,4 @@
 {
-  "driver": { "browser": "chrome", "options": ["headless=new", "no-sandbox"] },
+  "driver": { "browser": "chrome", "options": ["headless=new", "no-sandbox", "disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable"] },
   "logging": { "screenshots_on": true }
 }
