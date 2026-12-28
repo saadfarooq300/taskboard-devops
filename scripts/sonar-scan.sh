@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p reports
 docker run --rm --network host -u "$(id -u):$(id -g)" -e SONAR_HOST_URL -e SONAR_TOKEN \
-  -e SONAR_USER_HOME=/tmp/sonar -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:12.5 \
+  -e SONAR_USER_HOME=/tmp/sonar -e SCANNER_WORKDIR_PATH=/tmp/sonar-work -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:12.5 \
   -Dsonar.qualitygate.wait=true
 api() { curl -fsS -u "$SONAR_TOKEN:" "$SONAR_HOST_URL/api/$1"; }
 api "measures/component?component=taskboard&metricKeys=bugs,vulnerabilities,code_smells,security_hotspots,duplicated_lines_density,ncloc" > reports/sonar-measures.json
