@@ -1,0 +1,140 @@
+name: CI/CD pipeline
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_TAG: ${{ github.sha }}
+  REGISTRY: ${{ vars.REGISTRY || 'local' }}
+
+jobs:
+  sonarqube:
+    name: SonarQube scan
+    runs-on: ubuntu-latest
+    services:
+      sonarqube:
+        image: sonarqube:community
+        env: { SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true" }
+        ports: ["9000:9000"]
+    env: { SONAR_HOST_URL: "http://localhost:9000" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: Wait for SonarQube and make a token
+        # This server exists only for this job, so it still has its default login.
+        run: |
+          timeout 240 bash -c 'until curl -s $SONAR_HOST_URL/api/system/status | grep -q "\"UP\""; do sleep 3; done'
+          token=$(curl -fsS -u admin:admin -X POST "$SONAR_HOST_URL/api/user_tokens/generate?name=ci" | jq -r .token)
+          echo "::add-mask::$token"
+          echo "SONAR_TOKEN=$token" >> "$GITHUB_ENV"
+      - run: bash scripts/sonar-scan.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: sonarqube-report, path: reports }
+
+  config:
+    name: Check Terraform and Ansible
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check && terraform init -backend=false && terraform validate
+        working-directory: terraform
+      - run: pipx run --spec ansible-core ansible-playbook --syntax-check -i localhost, site.yml
+        working-directory: ansible
+
+  build-test-push:
+    name: Build, scan, test, push
+    needs: [sonarqube, config]
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    env: { BASE_URL: "http://localhost:8080" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: Unit tests
+        run: npm ci && npm test
+        working-directory: app/backend
+      - name: Build images
+        run: |
+          printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 32)" > .env
+          docker compose build
+      - name: Trivy image scan
+        run: bash scripts/trivy-scan.sh
+      - name: Start the app
+        run: docker compose up -d --no-build --wait
+      - name: Playwright tests
+        run: npm ci && npx playwright install --with-deps chromium && npm test
+        working-directory: tests/playwright
+      - name: Selenium and Pylenium tests
+        run: pip install -r requirements.txt && pytest -v --junitxml=../../reports/python-tests.xml
+        working-directory: tests/python
+      - name: Show containers and logs
+        if: always()
+        run: docker compose ps && docker compose logs --tail 50
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-and-trivy-reports
+          path: |
+            reports
+            tests/playwright/playwright-report
+      - name: Log in to AWS
+        if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v6
+        with: { role-to-assume: "${{ vars.AWS_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}" }
+      - name: Push images to ECR
+        if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          # Tags cannot be overwritten, so a re-run skips images that are already there.
+          for name in frontend backend; do
+            aws ecr describe-images --repository-name "taskboard-$name" --image-ids "imageTag=$IMAGE_TAG" > /dev/null 2>&1 ||
+              docker push "$REGISTRY/taskboard-$name:$IMAGE_TAG"
+          done
+
+  kubernetes:
+    name: Deploy to Kubernetes (Minikube)
+    needs: build-test-push
+    runs-on: ubuntu-latest
+    env: { REGISTRY: local, IMAGE_TAG: dev }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start Minikube and load the images
+        run: |
+          minikube start --driver=docker
+          DB_PASSWORD=unused JWT_SECRET=unused docker compose build
+          minikube image load local/taskboard-backend:dev
+          minikube image load local/taskboard-frontend:dev
+      - name: Deploy, scale and self-heal
+        run: |
+          mkdir -p reports
+          bash scripts/k8s-demo.sh | tee reports/kubernetes.txt
+          curl -fsS --retry 5 "http://$(minikube ip):30080/" | grep TaskBoard
+      - name: Show pod details on failure
+        if: failure()
+        run: kubectl -n taskboard describe pods && kubectl -n taskboard logs -l app=backend --tail 50
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: kubernetes-report, path: reports }
+
+  deploy:
+    name: Deploy to AWS
+    needs: [build-test-push, kubernetes]
+    if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    concurrency: production
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with: { role-to-assume: "${{ vars.AWS_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}" }
+      - run: bash scripts/remote-deploy.sh "${{ vars.APP_INSTANCE_ID }}" "$IMAGE_TAG"

@@ -1,0 +1,23 @@
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    # Resolve the backend at request time, so a redeployed backend is found again.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=5s;
+    set $backend_host ${BACKEND_HOST};
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Content-Security-Policy "default-src 'self'; frame-ancestors 'none'" always;
+
+    location /api/ {
+        proxy_pass http://$backend_host;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location = /healthz {
+        access_log off;
+        return 200 "ok\n";
+    }
+}

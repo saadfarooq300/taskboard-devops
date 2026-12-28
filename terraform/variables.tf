@@ -1,0 +1,43 @@
+variable "region" {
+  type    = string
+  default = "ap-south-1"
+}
+variable "github_repo" {
+  description = "GitHub repository allowed to deploy, as owner/name"
+  type        = string
+}
+variable "admin_cidrs" {
+  description = "Addresses allowed to use SSH, Grafana, Jenkins and SonarQube, e.g. [\"203.0.113.7/32\"]"
+  type        = list(string)
+  validation {
+    condition     = !contains(var.admin_cidrs, "0.0.0.0/0")
+    error_message = "Do not open the admin ports to the whole internet."
+  }
+}
+variable "public_key_path" {
+  type    = string
+  default = "~/.ssh/taskboard.pub"
+}
+variable "instance_type" {
+  type    = string
+  default = "t3.small"
+}
+variable "ci_instance_type" {
+  type    = string
+  default = "m7i-flex.large"
+}
+variable "enable_ci_server" {
+  description = "Create the Jenkins and SonarQube server"
+  type        = bool
+  default     = false
+}
+variable "enable_ecs" {
+  description = "Also run the app on ECS Fargate"
+  type        = bool
+  default     = false
+}
+variable "ecs_image_tag" {
+  description = "Image tag for ECS (a commit SHA already pushed to ECR)"
+  type        = string
+  default     = ""
+}

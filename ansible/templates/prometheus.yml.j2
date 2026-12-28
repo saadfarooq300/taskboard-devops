@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files: [alerts.yml]
+scrape_configs:
+{% for job, port in [('backend', 3000), ('node', 9100), ('cadvisor', 8081)] %}
+  - job_name: {{ job }}
+    static_configs: [{ targets: ["{{ hostvars[groups['app'][0]].private_ip }}:{{ port }}"] }]
+{% endfor %}

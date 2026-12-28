@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: taskboard-config
+data:
+  PGHOST: db
+  PGUSER: taskboard
+  PGDATABASE: taskboard
+  BACKEND_HOST: backend.taskboard.svc.cluster.local:3000

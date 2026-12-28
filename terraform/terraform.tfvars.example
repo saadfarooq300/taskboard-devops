@@ -1,0 +1,2 @@
+github_repo = "saadfarooq300/taskboard-devops"
+admin_cidrs = ["203.0.113.7/32"]

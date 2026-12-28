@@ -1,0 +1,95 @@
+# Sets up every server. Run: ansible-playbook site.yml
+- name: Base setup for all servers
+  hosts: all
+  become: true
+  tasks:
+    - name: Install Docker and packages
+      ansible.builtin.apt:
+        name: [acl, docker.io, docker-compose-v2, amazon-ecr-credential-helper, curl]
+        update_cache: true
+        cache_valid_time: 3600
+    - name: Start Docker at boot
+      ansible.builtin.service: { name: docker, state: started, enabled: true }
+    - name: Create the deploy user
+      ansible.builtin.user: { name: deploy, shell: /bin/bash, groups: docker, append: true }
+
+- name: App server
+  hosts: app
+  become: true
+  vars:
+    db_password: "{{ lookup('ansible.builtin.password', 'credentials/db_password', length=32, chars=['ascii_letters', 'digits']) }}"
+    jwt_secret: "{{ lookup('ansible.builtin.password', 'credentials/jwt_secret', length=48, chars=['ascii_letters', 'digits']) }}"
+  tasks:
+    - name: Create folders
+      ansible.builtin.file: { path: "{{ item }}", state: directory, owner: deploy, mode: "0750" }
+      loop: [/opt/taskboard, /home/deploy/.docker]
+    - name: Let Docker log in to ECR with the server's own role
+      ansible.builtin.copy:
+        dest: /home/deploy/.docker/config.json
+        content: "{{ {'credHelpers': {registry: 'ecr-login'}} | to_json }}"
+        owner: deploy
+        mode: "0600"
+    - name: Copy the app files
+      ansible.builtin.copy: { src: "{{ item.src }}", dest: "/opt/taskboard/{{ item.name }}", owner: deploy, mode: "{{ item.mode }}" }
+      loop:
+        - { src: ../docker-compose.yml, name: docker-compose.yml, mode: "0640" }
+        - { src: ../monitoring/exporters.yml, name: exporters.yml, mode: "0640" }
+        - { src: ../scripts/deploy.sh, name: deploy.sh, mode: "0750" }
+    - name: Write the app settings
+      ansible.builtin.template: { src: app.env.j2, dest: /opt/taskboard/.env, owner: deploy, mode: "0600" }
+      no_log: true
+    - name: Start the metric exporters
+      ansible.builtin.command: docker compose -f /opt/taskboard/exporters.yml up -d
+      register: exporters
+      changed_when: "'Started' in exporters.stderr"
+    # Normal deploys come from the pipeline. Use: ansible-playbook site.yml -e image_tag=<commit>
+    - name: Deploy the app
+      ansible.builtin.command: /opt/taskboard/deploy.sh {{ image_tag }}
+      become_user: deploy
+      when: image_tag is defined
+      changed_when: true
+
+- name: Monitoring server
+  hosts: monitoring
+  become: true
+  vars:
+    grafana_password: "{{ lookup('ansible.builtin.password', 'credentials/grafana_password', length=20, chars=['ascii_letters', 'digits']) }}"
+  tasks:
+    - name: Copy the monitoring files
+      ansible.builtin.copy: { src: "../monitoring/{{ item }}", dest: /opt/monitoring/, mode: "0644", directory_mode: "0755" }
+      loop: [docker-compose.yml, alerts.yml, grafana]
+      register: files
+    - name: Write the Prometheus settings
+      ansible.builtin.template: { src: prometheus.yml.j2, dest: /opt/monitoring/prometheus.yml, mode: "0644" }
+      register: settings
+    - name: Write the Grafana settings
+      ansible.builtin.copy:
+        dest: /opt/monitoring/.env
+        content: |
+          GRAFANA_PASSWORD={{ grafana_password }}
+          GRAFANA_BIND=0.0.0.0
+        mode: "0600"
+      no_log: true
+    - name: Start Prometheus and Grafana
+      ansible.builtin.command: >-
+        docker compose up -d {{ '--force-recreate' if files is changed or settings is changed else '' }}
+      args: { chdir: /opt/monitoring }
+      register: monitoring
+      changed_when: "'Started' in monitoring.stderr"
+
+- name: Jenkins and SonarQube server
+  hosts: ci
+  become: true
+  tasks:
+    - name: Raise the memory map limit that SonarQube needs
+      ansible.builtin.copy: { dest: /etc/sysctl.d/99-sonarqube.conf, content: "vm.max_map_count=262144\n", mode: "0644" }
+    - name: Apply the limit
+      ansible.builtin.command: sysctl --system
+      changed_when: false
+    - name: Copy the Jenkins files
+      ansible.builtin.copy: { src: ../ci/jenkins/, dest: /opt/jenkins/, mode: "0644", directory_mode: "0755" }
+    - name: Start Jenkins and SonarQube
+      ansible.builtin.command: docker compose up -d --build
+      args: { chdir: /opt/jenkins }
+      register: ci
+      changed_when: "'Started' in ci.stderr"

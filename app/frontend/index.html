@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskBoard</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>TaskBoard</h1>
+    <p id="message" role="alert"></p>
+
+    <form id="auth">
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username" minlength="3" maxlength="50" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="72" required>
+      <div class="row">
+        <button id="login" value="login">Log in</button>
+        <button id="register" value="register" class="secondary">Create account</button>
+      </div>
+    </form>
+
+    <section id="board" hidden>
+      <div class="row">
+        <p>Signed in as <strong id="who"></strong></p>
+        <button id="logout" class="secondary">Log out</button>
+      </div>
+      <form id="add" class="row">
+        <input id="title" aria-label="New task" placeholder="What needs to be done?" maxlength="200" required>
+        <button id="add-task">Add</button>
+      </form>
+      <ul id="tasks"></ul>
+      <p id="empty">No tasks yet. Add your first one above.</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,17 @@
+node_modules/
+.env
+*.env
+!*.env.example
+.terraform/
+*.tfstate*
+*.tfvars
+!*.tfvars.example
+ansible/inventory.ini
+ansible/credentials/
+.venv/
+__pycache__/
+test-results/
+playwright-report/
+reports/
+test_results/
+.pytest_cache/

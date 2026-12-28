@@ -1,0 +1,22 @@
+# Jenkins and SonarQube. Set up by Ansible on the optional CI server.
+name: ci
+
+services:
+  jenkins:
+    build: .
+    user: root # needed to use the server's Docker
+    ports: ["8080:8080"]
+    volumes:
+      # Same path inside and outside, so containers started by the pipeline can mount the workspace.
+      - /var/jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+  sonarqube:
+    image: sonarqube:community
+    ports: ["9000:9000"]
+    volumes: ["sonar-data:/opt/sonarqube/data"]
+    restart: unless-stopped
+
+volumes:
+  sonar-data:

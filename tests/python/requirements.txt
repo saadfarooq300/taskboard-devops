@@ -1,0 +1,3 @@
+pyleniumio>=1.21
+pytest>=8
+selenium>=4.20
