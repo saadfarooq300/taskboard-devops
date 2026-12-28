@@ -1,8 +1,10 @@
-FROM nginxinc/nginx-unprivileged:stable-alpine
+FROM nginx:stable-alpine
 # Install security updates that are newer than the base image.
-USER root
 RUN apk upgrade --no-cache
-USER 101
+# Let nginx run as a normal user instead of root.
+RUN sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
+  && chown -R nginx:nginx /etc/nginx/conf.d /var/cache/nginx
+USER nginx
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 BACKEND_HOST=backend:3000
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY index.html style.css app.js /usr/share/nginx/html/
