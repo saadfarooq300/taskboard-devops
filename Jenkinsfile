@@ -1,9 +1,8 @@
-// The same checks as GitHub Actions, for the optional Jenkins server.
-// Needs a "sonar-token" secret text credential. GitHub Actions does the push and deploy.
+// The same scans and tests as GitHub Actions, for the optional Jenkins server.
+// GitHub Actions also does the Minikube test, the push and the deploy.
 pipeline {
   agent any
   options { disableConcurrentBuilds(); timeout(time: 40, unit: 'MINUTES') }
-  triggers { githubPush() }
   environment {
     IMAGE_TAG      = "${env.GIT_COMMIT}"
     REGISTRY       = 'local'
@@ -36,6 +35,7 @@ pipeline {
       steps {
         sh 'docker compose up -d --no-build --wait'
         sh 'docker run --rm --network host -e CI=1 -e BASE_URL -v "$PWD/tests/playwright:/src:ro" node:24 sh -c "cp -r /src /work && cd /work && npm ci && npx playwright install --with-deps chromium && npm test"'
+        sh 'docker run --rm --network host --shm-size 1g -e BASE_URL -v "$PWD/tests/python:/src:ro" python:3.12 sh -c "cp -r /src /work && cd /work && apt-get update -qq && apt-get install -yqq chromium chromium-driver > /dev/null && pip install -q --root-user-action=ignore -r requirements.txt && pytest -v --color=no"'
       }
     }
   }

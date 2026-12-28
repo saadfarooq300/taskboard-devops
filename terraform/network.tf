@@ -32,7 +32,7 @@ resource "aws_route_table_association" "public" {
 locals {
   admin_ports = {
     app        = { ssh = 22 }
-    monitoring = { ssh = 22, grafana = 3001 }
+    monitoring = { ssh = 22, grafana = 3001, prometheus = 9090 } # Prometheus has no login
     ci         = { ssh = 22, jenkins = 8080, sonarqube = 9000 }
   }
   admin_rules = merge([

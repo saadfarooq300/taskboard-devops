@@ -3,11 +3,15 @@ variable "region" {
   default = "ap-south-1"
 }
 variable "github_repo" {
-  description = "GitHub repository allowed to deploy, as owner/name"
+  description = "GitHub repository allowed to deploy, as owner@owner-id/name@repo-id. The IDs are in https://api.github.com/repos/OWNER/NAME"
   type        = string
+  validation {
+    condition     = can(regex("^[^/@]+@[0-9]+/[^/@]+@[0-9]+$", var.github_repo))
+    error_message = "Use owner@owner-id/name@repo-id. GitHub puts these IDs in its login token."
+  }
 }
 variable "admin_cidrs" {
-  description = "Addresses allowed to use SSH, Grafana, Jenkins and SonarQube, e.g. [\"203.0.113.7/32\"]"
+  description = "Addresses allowed to use SSH, Grafana, Prometheus, Jenkins and SonarQube, e.g. [\"203.0.113.7/32\"]"
   type        = list(string)
   validation {
     condition     = !contains(var.admin_cidrs, "0.0.0.0/0")

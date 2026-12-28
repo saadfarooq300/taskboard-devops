@@ -6,6 +6,7 @@ services:
     build: .
     user: root # needed to use the server's Docker
     ports: ["8080:8080"]
+    env_file: jenkins.env # JENKINS_PASSWORD and SONAR_TOKEN, written by Ansible
     volumes:
       # Same path inside and outside, so containers started by the pipeline can mount the workspace.
       - /var/jenkins_home:/var/jenkins_home
